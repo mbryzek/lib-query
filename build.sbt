@@ -25,24 +25,6 @@ ThisBuild / resolvers += "Bryzek Maven repository" at "https://maven.bryzek.com"
 // arrives only through `scalatestplus-play % Test`.
 ThisBuild / dependencyOverrides ++= BryzekPins.jackson2 ++ BryzekPins.logback
 
-// io.opentelemetry:opentelemetry-api (and opentelemetry-context, which moves with it) resolves to
-// 1.67.0, in every subproject.
-//
-// Below 1.67.0 parsing a W3C `tracestate` header costs time quadratic in its length
-// (GHSA-ccrj-gw8r-854m), and below 1.62.0 the W3C baggage propagator allocates without bound for a
-// large `baggage` header (GHSA-rcgg-9c38-7xpx). Both parsers live in the API artifact.
-//
-// It is not declared anywhere in this build: it reaches the TEST classpath alone, through
-// scalatestplus-play -> selenium 4.14.1 (selenium-remote-driver, selenium-http), which pins 1.28.0,
-// so an override is the only thing that moves it. `dependencyOverrides` governs this build's
-// resolution only and reaches no consumer. 1.67.0 stays at or below the API the fleet's OTel Java
-// agent embeds (devops lib/dependencies/denylist.yml). Drop this pin once the scalatestplus-play
-// this build resolves brings an opentelemetry-api at or above 1.67.0 of its own.
-ThisBuild / dependencyOverrides ++= Seq(
-  "io.opentelemetry" % "opentelemetry-api" % "1.67.0",
-  "io.opentelemetry" % "opentelemetry-context" % "1.67.0",
-)
-
 lazy val root = project
   .in(file("."))
   .settings(BryzekLibSettings.rootSettings)
@@ -68,23 +50,12 @@ lazy val root = project
       "org.postgresql" % "postgresql" % "42.7.15",
       "org.typelevel" %% "cats-core" % "2.13.0",
       "joda-time" % "joda-time" % "2.15.1",
-      // org.lz4:lz4-java reaches the test classpath only here, transitively:
-      // scalatestplus-play -> play-ws -> play -> pekko-serialization-jackson -> lz4-java.
-      // Nothing on that classpath can call it. Pekko loads an LZ4 codec reflectively only when
-      // pekko.serialization.jackson.compression.algorithm is set to lz4 (it ships `off`, and this
-      // repo has no application.conf to override it), and the JacksonSerializer that would read
-      // the setting is reached only through pekko remoting/clustering/persistence, none of which
-      // resolves here. org.lz4 is dead upstream -- its newest version is a relocation POM, so
-      // there is no version to bump to -- which makes dropping the jar the only way to keep
-      // advisories against it off this build. Excluded on this dependency rather than through a
-      // build-wide `excludeDependencies`, which writes an <exclusions> block onto every
-      // compile-scope dependency in the published POM; this one is test scope, so it reaches no
-      // consumer. ISS-4734
+      // org.lz4:lz4-java off the test classpath: BryzekLibSettings.lz4Exclusion says why.
       ("org.scalatestplus.play" %% "scalatestplus-play" % "7.0.2" % Test)
-        .exclude("org.lz4", "lz4-java"),
+        .excludeAll(BryzekLibSettings.lz4Exclusion),
       // The pin suites JacksonPinSpec and LogbackPinSpec extend. Every dependency of the testkit is
       // Provided, so each suite asserts the versions this build resolves. Same version as
       // scala-build-sbt in project/plugins.sbt.
-      "com.bryzek" %% "scala-build-testkit" % "0.0.35" % Test
+      "com.bryzek" %% "scala-build-testkit" % "0.0.36" % Test
     )
   )
