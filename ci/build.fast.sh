@@ -2,21 +2,22 @@
 #
 # lib-query's build (ISS-2173). READ devops/templates/ci/build.sh AND
 # devops/docs/ci.md FIRST: landing this file IS the enrolment and
-# `set -euo pipefail` is not style. This is a FAST repository: the fleet never
-# builds it, and the session runs this script on the pull request's head at
-# `dev agent pr ready`, which records the result and merges on green.
+# `set -euo pipefail` is not style. `dev agent pr ready` merges a pull request
+# without running this script; the build of `main` runs it on what landed, and a
+# red there is fixed forward through that build's fix issues.
 #
 # WHAT A GREEN HERE VOUCHES FOR: this library's own sources compile under
-# `-Werror` with the full `-Wunused` set and its own ScalaTest suite passes, on
-# the exact commit about to be squashed.
+# `-Werror` with the full `-Wunused` set and its own ScalaTest suite passes, at
+# the commit it ran on: the build of `main` runs it after each merge, and a
+# session runs it by hand on its branch before `dev agent pr ready`.
 #
 # WHAT IT DOES NOT VOUCH FOR, and this is the important half: THAT ANY CONSUMER
 # STILL COMPILES. Nothing in the fleet builds `platform` or `acumen` against a
-# lib PR's tree. A consumer resolves a RELEASED version out of Maven Central, and
-# no released version exists until the library's rollout
-# (`dev rollout --app lib-query`) tags main and a runner publishes it, so a merge
-# here publishes nothing. So a PR that changes a rendered SQL fragment is green
-# here and can still break a consumer at the moment somebody bumps the pin. That
+# lib PR's tree. A consumer resolves a RELEASED version from maven.bryzek.com, and
+# a merge here is released only by the rollout platform creates from it, which
+# tags main and has a runner publish it; this script publishes nothing. So a PR
+# that changes a rendered SQL fragment is green here and can still break a
+# consumer at the moment somebody bumps the pin. That
 # break surfaces in the CONSUMER's own version-bump PR, verified by the
 # consumer's own build, which is where the rollout and `Agent_library_pin`
 # already put it. Enrolling this repo
