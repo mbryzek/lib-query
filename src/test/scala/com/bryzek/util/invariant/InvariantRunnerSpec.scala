@@ -48,7 +48,7 @@ class InvariantRunnerSpec extends BaseSpec {
     only(connections, detailed("red")) match {
       case r: InvariantResult.ErrorsFound =>
         r.count mustBe 3L
-        r.examples mustBe Some(Seq("b", "a"))
+        r.examples mustBe Some(Seq("a", "b"))
       case other => fail(s"expected ErrorsFound, got $other")
     }
   }
@@ -123,6 +123,46 @@ class InvariantRunnerSpec extends BaseSpec {
     InvariantRunner.clampExampleLimit(25) mustBe 25
     InvariantRunner.clampExampleLimit(InvariantRunner.MaxExampleLimit + 1) mustBe InvariantRunner.MaxExampleLimit
     InvariantRunner.clampExampleLimit(InvariantRunner.DefaultExampleLimit) mustBe InvariantRunner.DefaultExampleLimit
+  }
+
+  "clampExampleLimit gives the sweep ceiling only to a caller that names it" in {
+    InvariantRunner.MaxExampleLimit mustBe 100
+    InvariantRunner.SweepExampleLimit mustBe 1000
+    InvariantRunner.clampExampleLimit(InvariantRunner.SweepExampleLimit) mustBe InvariantRunner.MaxExampleLimit
+    InvariantRunner.clampExampleLimit(0, ExampleCeiling.Sweep) mustBe 1
+    InvariantRunner.clampExampleLimit(500, ExampleCeiling.Sweep) mustBe 500
+    InvariantRunner.clampExampleLimit(InvariantRunner.SweepExampleLimit, ExampleCeiling.Sweep) mustBe
+      InvariantRunner.SweepExampleLimit
+    InvariantRunner.clampExampleLimit(InvariantRunner.SweepExampleLimit + 1, ExampleCeiling.Sweep) mustBe
+      InvariantRunner.SweepExampleLimit
+  }
+
+  /** The examples a red check reports when its detail query answers `rows` rows. */
+  private def examplesOf(rows: Int, requested: Int, ceiling: ExampleCeiling): Seq[String] = {
+    val connections = new ScriptedConnections(() => rows.toLong, () => (1 to rows).map(i => f"row-$i%05d").toList)
+    new InvariantRunner(connections).executeAll(Seq(detailed("red")), requested, ceiling) match {
+      case Seq(r: InvariantResult.ErrorsFound) => r.examples.getOrElse(fail("expected examples"))
+      case other => fail(s"expected one ErrorsFound, got $other")
+    }
+  }
+
+  // ISS-264248: the sweep files one issue per check, and that issue owns only the rows it lists.
+  "a caller naming the sweep ceiling gets up to that many examples" in {
+    examplesOf(rows = 108, requested = 1000, ExampleCeiling.Sweep).size mustBe 108
+    examplesOf(rows = 1000, requested = 1000, ExampleCeiling.Sweep).size mustBe 1000
+  }
+
+  "a caller naming the sweep ceiling that asks for more is clamped to it" in {
+    examplesOf(rows = 1500, requested = 5000, ExampleCeiling.Sweep).size mustBe InvariantRunner.SweepExampleLimit
+  }
+
+  "a caller naming no ceiling stays at the standard one" in {
+    examplesOf(rows = 108, requested = 1000, ExampleCeiling.Standard).size mustBe InvariantRunner.MaxExampleLimit
+    val connections = new ScriptedConnections(() => 108L, () => (1 to 108).map(i => s"row-$i").toList)
+    new InvariantRunner(connections).executeAll(Seq(detailed("red")), 1000) match {
+      case Seq(r: InvariantResult.ErrorsFound) => r.examples.map(_.size) mustBe Some(InvariantRunner.MaxExampleLimit)
+      case other => fail(s"expected one ErrorsFound, got $other")
+    }
   }
 
   // ISS-13029: this is the whole reason a detail query may not carry a top-level `order by`.
