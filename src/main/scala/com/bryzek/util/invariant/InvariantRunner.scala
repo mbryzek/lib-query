@@ -53,8 +53,17 @@ object InvariantRunner {
     * can ask for zero examples either. The ceiling is one of a closed set, never a number a caller
     * supplies.
     */
-  def clampExampleLimit(requested: Int, ceiling: ExampleCeiling = ExampleCeiling.Standard): Int =
+  def clampExampleLimit(requested: Int, ceiling: ExampleCeiling): Int =
     math.min(math.max(requested, 1), ceiling.limit)
+
+  /** [[clampExampleLimit]] at [[ExampleCeiling.Standard]].
+    *
+    * AN OVERLOAD, NEVER A DEFAULT ON `ceiling`: a library compiled against a release before the
+    * ceiling existed (play-core) calls `clampExampleLimit(int)` by its JVM signature, and a default
+    * argument compiles to a two-argument method only, so that caller fails with NoSuchMethodError the
+    * moment a consumer raises this pin. ISS-264291
+    */
+  def clampExampleLimit(requested: Int): Int = clampExampleLimit(requested, ExampleCeiling.Standard)
 
   /** The examples are ordered HERE, in Scala, after the limit — never by the detail query.
     *
@@ -85,10 +94,19 @@ object InvariantRunner {
   */
 class InvariantRunner(connections: InvariantConnections) {
 
+  /** Every invariant measured, its examples clamped to [[ExampleCeiling.Standard]]. Its JVM signature
+    * is the one libraries compiled before the ceiling existed call, so it stays an overload of its
+    * own ([[InvariantRunner.clampExampleLimit]] says why). ISS-264291
+    */
   def executeAll(
     invariants: Seq[InvariantQuery],
-    exampleLimit: Int = InvariantRunner.DefaultExampleLimit,
-    ceiling: ExampleCeiling = ExampleCeiling.Standard
+    exampleLimit: Int = InvariantRunner.DefaultExampleLimit
+  ): Seq[InvariantResult] = executeAll(invariants, exampleLimit, ExampleCeiling.Standard)
+
+  def executeAll(
+    invariants: Seq[InvariantQuery],
+    exampleLimit: Int,
+    ceiling: ExampleCeiling
   ): Seq[InvariantResult] = {
     val limit = InvariantRunner.clampExampleLimit(exampleLimit, ceiling)
     InvariantResult.sorted(invariants.map(execute(_, limit)))

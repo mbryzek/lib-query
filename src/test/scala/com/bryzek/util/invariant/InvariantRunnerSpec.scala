@@ -125,6 +125,16 @@ class InvariantRunnerSpec extends BaseSpec {
     InvariantRunner.clampExampleLimit(InvariantRunner.DefaultExampleLimit) mustBe InvariantRunner.DefaultExampleLimit
   }
 
+  // ISS-264291: 0.2.53 put the ceiling on a default argument, which removed the one-argument
+  // clampExampleLimit and the two-argument executeAll from the bytecode. play-core, compiled against
+  // 0.2.52, still called them, so a consumer raising this pin failed every sweep with NoSuchMethodError.
+  "keep the JVM signatures a library compiled before the ceiling existed calls" in {
+    InvariantRunner.getClass.getMethod("clampExampleLimit", classOf[Int]).getReturnType mustBe classOf[Int]
+    classOf[InvariantRunner].getMethod("executeAll", classOf[Seq[?]], classOf[Int]).getReturnType mustBe
+      classOf[Seq[?]]
+    classOf[InvariantRunner].getMethod("executeAll$default$2").getReturnType mustBe classOf[Int]
+  }
+
   "clampExampleLimit gives the sweep ceiling only to a caller that names it" in {
     InvariantRunner.MaxExampleLimit mustBe 100
     InvariantRunner.SweepExampleLimit mustBe 1000
